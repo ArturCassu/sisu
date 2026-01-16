@@ -1,6 +1,6 @@
 "use client";
 
-import { useMemo, useState } from "react";
+import { useEffect, useMemo, useState } from "react";
 import type { EnemScores, SearchResultRow } from "@/lib/sisu";
 
 const UF_OPTIONS = [
@@ -60,6 +60,39 @@ function numOrZero(v: string): number {
   return Number.isFinite(n) ? n : 0;
 }
 
+function clamp01k(n: number): number {
+  if (!Number.isFinite(n)) return 0;
+  return Math.min(1000, Math.max(0, n));
+}
+
+const LS_ENEM_KEY = "sisu:enem";
+const LS_KEYWORDS_KEY = "sisu:keywords";
+const LS_KEYWORDS_EXCLUDE_KEY = "sisu:keywordsExclude";
+
+function isValidEnemScores(v: any): v is EnemScores {
+  return (
+    v &&
+    typeof v === "object" &&
+    Number.isFinite(v.cn) &&
+    Number.isFinite(v.ch) &&
+    Number.isFinite(v.l) &&
+    Number.isFinite(v.m) &&
+    Number.isFinite(v.r)
+  );
+}
+
+function parseStringArray(raw: string | null): string[] | null {
+  if (!raw) return null;
+  try {
+    const parsed = JSON.parse(raw);
+    if (!Array.isArray(parsed)) return null;
+    const arr = parsed.map((x) => String(x).trim()).filter(Boolean);
+    return arr;
+  } catch {
+    return null;
+  }
+}
+
 export default function Home() {
   const [ufs, setUfs] = useState<string[]>(["SP"]);
   const [keywords, setKeywords] = useState<string[]>(DEFAULT_KEYWORDS);
@@ -76,6 +109,63 @@ export default function Home() {
     r: 650,
   });
 
+  useEffect(() => {
+    try {
+      const raw = localStorage.getItem(LS_ENEM_KEY);
+      if (!raw) return;
+      const parsed = JSON.parse(raw);
+      if (isValidEnemScores(parsed)) {
+        setEnem({
+          cn: clamp01k(parsed.cn),
+          ch: clamp01k(parsed.ch),
+          l: clamp01k(parsed.l),
+          m: clamp01k(parsed.m),
+          r: clamp01k(parsed.r),
+        });
+      }
+    } catch {
+      // ignore
+    }
+  }, []);
+
+  useEffect(() => {
+    try {
+      localStorage.setItem(LS_ENEM_KEY, JSON.stringify(enem));
+    } catch {
+      // ignore
+    }
+  }, [enem]);
+
+  useEffect(() => {
+    const savedKeywords = parseStringArray(localStorage.getItem(LS_KEYWORDS_KEY));
+    if (savedKeywords && savedKeywords.length > 0) {
+      setKeywords(savedKeywords);
+    }
+
+    const savedExclude = parseStringArray(
+      localStorage.getItem(LS_KEYWORDS_EXCLUDE_KEY),
+    );
+    if (savedExclude) {
+      setKeywordsExclude(savedExclude);
+    }
+  }, []);
+
+  useEffect(() => {
+    try {
+      localStorage.setItem(LS_KEYWORDS_KEY, JSON.stringify(keywords));
+    } catch {
+      // ignore
+    }
+  }, [keywords]);
+
+  useEffect(() => {
+    try {
+      localStorage.setItem(LS_KEYWORDS_EXCLUDE_KEY, JSON.stringify(keywordsExclude));
+    } catch {
+      // ignore
+    }
+  }, [keywordsExclude]);
+
   const [limit, setLimit] = useState(200);
   const [loading, setLoading] = useState(false);
   const [error, setError] = useState<string | null>(null);
@@ -87,7 +177,6 @@ export default function Home() {
   const [filterMunicipio, setFilterMunicipio] = useState("");
   const [filterUf, setFilterUf] = useState<"" | string>("");
   const [filterTurnos, setFilterTurnos] = useState<string[]>([]);
-  const [onlyWithWeights, setOnlyWithWeights] = useState<boolean>(false);
 
   const [sortBy, setSortBy] = useState<"nota" | "vagas" | "ampla">("nota");
   const [sortDir, setSortDir] = useState<"desc" | "asc">("desc");
@@ -113,11 +202,6 @@ export default function Home() {
       if (municipio && !r.municipio.toUpperCase().includes(municipio)) return false;
 
       if (turnos.size > 0 && !turnos.has(r.turno.toUpperCase())) return false;
-
-      if (onlyWithWeights) {
-        const sum = r.pesos.cn + r.pesos.ch + r.pesos.l + r.pesos.m + r.pesos.r;
-        if (!(sum > 0)) return false;
-      }
 
       return true;
     });
@@ -158,7 +242,6 @@ export default function Home() {
     filterMunicipio,
     filterUf,
     filterTurnos,
-    onlyWithWeights,
     sortBy,
     sortDir,
   ]);
@@ -221,7 +304,9 @@ export default function Home() {
       <div className="mx-auto max-w-6xl px-4 py-10">
         <header className="mb-8">
           <h1 className="text-3xl font-semibold tracking-tight">
-            SISU — filtros + nota ponderada
+            <span className="block sm:hidden">SISU</span>
+            <span className="block sm:hidden">Busca + Nota ponderada</span>
+            <span className="hidden sm:inline">SISU Busca + Nota ponderada</span>
           </h1>
           <p className="mt-2 text-sm text-zinc-600">
             Selecione estados, palavras-chave e suas notas do ENEM. Ao buscar,
@@ -271,13 +356,20 @@ export default function Home() {
                 >
                   <span>{label}</span>
                   <input
+                    type="number"
+                    min={0}
+                    max={1000}
                     value={enem[key]}
                     onChange={(e) =>
                       setEnem((prev) => ({
                         ...prev,
-                        [key]: numOrZero(e.target.value),
+                        [key]: clamp01k(numOrZero(e.target.value)),
                       }))
                     }
+                    onBlur={(e) => {
+                      const clamped = clamp01k(numOrZero(e.target.value));
+                      e.currentTarget.value = String(clamped);
+                    }}
                     className="rounded-md border border-zinc-300 px-3 py-2 text-zinc-900"
                     inputMode="decimal"
                   />
@@ -287,8 +379,15 @@ export default function Home() {
               <label className="flex flex-col gap-1 text-sm text-zinc-700">
                 <span>Limite de resultados</span>
                 <input
+                  type="number"
+                  min={1}
+                  max={1000}
                   value={limit}
-                  onChange={(e) => setLimit(Math.max(1, Math.floor(numOrZero(e.target.value))))}
+                  onChange={(e) =>
+                    setLimit(
+                      Math.max(1, Math.floor(clamp01k(numOrZero(e.target.value)))),
+                    )
+                  }
                   className="rounded-md border border-zinc-300 px-3 py-2 text-zinc-900"
                   inputMode="numeric"
                 />
@@ -299,8 +398,8 @@ export default function Home() {
           <section className="rounded-xl border border-zinc-200 bg-white p-5">
             <h2 className="text-lg font-medium">Palavras-chave (incluir)</h2>
             <p className="mt-1 text-xs text-zinc-500">
-              O default fica no front (você pode editar). O BFF sempre recebe a
-              lista.
+              Mostramos apenas cursos que <span className="font-medium">contêm</span> pelo menos uma destas palavras no nome.
+              Dica: use trechos (ex: <span className="font-medium">COMPUT</span>) para pegar variações.
             </p>
 
             <div className="mt-3 flex gap-2">
@@ -336,6 +435,9 @@ export default function Home() {
 
           <section className="rounded-xl border border-zinc-200 bg-white p-5">
             <h2 className="text-lg font-medium">Palavras-chave (excluir)</h2>
+            <p className="mt-1 text-xs text-zinc-500">
+              Removemos cursos que <span className="font-medium">contêm</span> algum destes termos no nome (útil para cortar “GESTÃO”, “MARKETING”, etc.).
+            </p>
             <div className="mt-3 flex gap-2">
               <input
                 value={excludeInput}
@@ -384,53 +486,54 @@ export default function Home() {
         </div>
 
         <section className="mt-6 rounded-xl border border-zinc-200 bg-white p-4">
-          <div className="flex flex-wrap items-end gap-3">
-            <label className="flex flex-col gap-1 text-sm text-zinc-700">
+          <div className="grid gap-4">
+            <div className="grid grid-cols-1 gap-3 sm:grid-cols-2 lg:grid-cols-6">
+              <label className="flex flex-col gap-1 text-sm text-zinc-700">
               <span>Curso</span>
               <input
                 value={filterCurso}
                 onChange={(e) => setFilterCurso(e.target.value)}
                 placeholder="ex: ciência da computação"
-                className="w-64 max-w-full rounded-md border border-zinc-300 px-3 py-2 text-sm"
+                className="w-full rounded-md border border-zinc-300 px-3 py-2 text-sm"
               />
-            </label>
+              </label>
 
-            <label className="flex flex-col gap-1 text-sm text-zinc-700">
+              <label className="flex flex-col gap-1 text-sm text-zinc-700">
               <span>Instituição</span>
               <input
                 value={filterInstituicao}
                 onChange={(e) => setFilterInstituicao(e.target.value)}
                 placeholder="ex: UFABC"
-                className="w-56 max-w-full rounded-md border border-zinc-300 px-3 py-2 text-sm"
+                className="w-full rounded-md border border-zinc-300 px-3 py-2 text-sm"
               />
-            </label>
+              </label>
 
-            <label className="flex flex-col gap-1 text-sm text-zinc-700">
+              <label className="flex flex-col gap-1 text-sm text-zinc-700">
               <span>Campus</span>
               <input
                 value={filterCampus}
                 onChange={(e) => setFilterCampus(e.target.value)}
                 placeholder="ex: santo andré"
-                className="w-56 max-w-full rounded-md border border-zinc-300 px-3 py-2 text-sm"
+                className="w-full rounded-md border border-zinc-300 px-3 py-2 text-sm"
               />
-            </label>
+              </label>
 
-            <label className="flex flex-col gap-1 text-sm text-zinc-700">
+              <label className="flex flex-col gap-1 text-sm text-zinc-700">
               <span>Município</span>
               <input
                 value={filterMunicipio}
                 onChange={(e) => setFilterMunicipio(e.target.value)}
                 placeholder="ex: são paulo"
-                className="w-48 max-w-full rounded-md border border-zinc-300 px-3 py-2 text-sm"
+                className="w-full rounded-md border border-zinc-300 px-3 py-2 text-sm"
               />
-            </label>
+              </label>
 
-            <label className="flex flex-col gap-1 text-sm text-zinc-700">
+              <label className="flex flex-col gap-1 text-sm text-zinc-700">
               <span>UF</span>
               <select
                 value={filterUf}
                 onChange={(e) => setFilterUf(e.target.value)}
-                className="rounded-md border border-zinc-300 px-3 py-2 text-sm"
+                className="w-full rounded-md border border-zinc-300 px-3 py-2 text-sm"
               >
                 <option value="">Todas</option>
                 {ufs.map((uf) => (
@@ -439,81 +542,80 @@ export default function Home() {
                   </option>
                 ))}
               </select>
-            </label>
+              </label>
 
-            <div className="flex flex-col gap-1 text-sm text-zinc-700">
-              <span>Turno</span>
-              <div className="flex flex-wrap gap-3 rounded-md border border-zinc-300 bg-white px-3 py-2">
-                {["Matutino", "Vespertino", "Noturno", "Integral"].map((turno) => (
-                  <label key={turno} className="inline-flex select-none items-center gap-2">
-                    <input
-                      type="checkbox"
-                      checked={filterTurnos.includes(turno)}
-                      onChange={(e) =>
-                        setFilterTurnos((prev) =>
-                          e.target.checked
-                            ? [...prev, turno]
-                            : prev.filter((t) => t !== turno),
-                        )
-                      }
-                    />
-                    {turno}
-                  </label>
-                ))}
-              </div>
             </div>
 
-            <label className="mb-1 inline-flex select-none items-center gap-2 text-sm text-zinc-700">
-              <input
-                type="checkbox"
-                checked={onlyWithWeights}
-                onChange={(e) => setOnlyWithWeights(e.target.checked)}
-              />
-              Só com pesos
-            </label>
+            <div className="grid grid-cols-1 items-start gap-3 lg:grid-cols-12">
+              <div className="flex flex-col gap-1 text-sm text-zinc-700 lg:col-span-7">
+                <span>Turno</span>
+                <div className="grid grid-cols-2 gap-x-4 gap-y-2 rounded-md border border-zinc-300 bg-white px-3 py-2 sm:grid-cols-4">
+                  {["Matutino", "Vespertino", "Noturno", "Integral"].map((turno) => (
+                    <label key={turno} className="inline-flex select-none items-center gap-2">
+                      <input
+                        type="checkbox"
+                        checked={filterTurnos.includes(turno)}
+                        onChange={(e) =>
+                          setFilterTurnos((prev) =>
+                            e.target.checked
+                              ? [...prev, turno]
+                              : prev.filter((t) => t !== turno),
+                          )
+                        }
+                      />
+                      {turno}
+                    </label>
+                  ))}
+                </div>
+              </div>
 
-            <label className="flex flex-col gap-1 text-sm text-zinc-700">
-              <span>Ordenar por</span>
-              <select
-                value={sortBy}
-                onChange={(e) => setSortBy(e.target.value as any)}
-                className="rounded-md border border-zinc-300 px-3 py-2 text-sm"
-              >
-                <option value="nota">Nota</option>
-                <option value="vagas">Vagas</option>
-                <option value="ampla">Ampla</option>
-              </select>
-            </label>
+              <div className="grid grid-cols-1 gap-3 sm:grid-cols-2 lg:col-span-4">
+                <label className="flex flex-col gap-1 text-sm text-zinc-700">
+                  <span>Ordenar por</span>
+                  <select
+                    value={sortBy}
+                    onChange={(e) => setSortBy(e.target.value as any)}
+                    className="w-full rounded-md border border-zinc-300 px-3 py-2 text-sm"
+                  >
+                    <option value="nota">Nota</option>
+                    <option value="vagas">Vagas</option>
+                    <option value="ampla">Ampla</option>
+                  </select>
+                </label>
 
-            <label className="flex flex-col gap-1 text-sm text-zinc-700">
-              <span>Direção</span>
-              <select
-                value={sortDir}
-                onChange={(e) => setSortDir(e.target.value as any)}
-                className="rounded-md border border-zinc-300 px-3 py-2 text-sm"
-              >
-                <option value="desc">Maior → menor</option>
-                <option value="asc">Menor → maior</option>
-              </select>
-            </label>
+                <label className="flex flex-col gap-1 text-sm text-zinc-700">
+                  <span>Direção</span>
+                  <select
+                    value={sortDir}
+                    onChange={(e) => setSortDir(e.target.value as any)}
+                    className="w-full rounded-md border border-zinc-300 px-3 py-2 text-sm"
+                  >
+                    <option value="desc">Maior → Menor</option>
+                    <option value="asc">Menor → Maior</option>
+                  </select>
+                </label>
+              </div>
 
-            <button
-              type="button"
-              onClick={() => {
-                setFilterCurso("");
-                setFilterInstituicao("");
-                setFilterCampus("");
-                setFilterMunicipio("");
-                setFilterUf("");
-                setFilterTurnos([]);
-                setOnlyWithWeights(false);
-                setSortBy("nota");
-                setSortDir("desc");
-              }}
-              className="ml-auto rounded-md border border-zinc-300 bg-white px-3 py-2 text-sm text-zinc-800 hover:bg-zinc-50"
-            >
-              Limpar
-            </button>
+              <div className="flex lg:col-span-1 lg:justify-end">
+                <button
+                  type="button"
+                  onClick={() => {
+                    setFilterCurso("");
+                    setFilterInstituicao("");
+                    setFilterCampus("");
+                    setFilterMunicipio("");
+                    setFilterUf("");
+                    setFilterTurnos([]);
+                    setSortBy("nota");
+                    setSortDir("desc");
+                  }}
+                  className="h-[42px] w-full rounded-md border border-zinc-300 bg-white px-2.5 text-xs text-zinc-800 hover:bg-zinc-50 lg:w-auto"
+                  title="Limpar filtros"
+                >
+                  Limpar Filtros
+                </button>
+              </div>
+            </div>
           </div>
         </section>
 
@@ -556,8 +658,26 @@ export default function Home() {
                     {r.nota_ponderada === null ? (
                       "—"
                     ) : (
+                      (() => {
+                        const pesosSum =
+                          r.pesos.cn +
+                          r.pesos.ch +
+                          r.pesos.l +
+                          r.pesos.m +
+                          r.pesos.r;
+                        const missingPesos = !(pesosSum > 0);
+
+                        return (
                       <span className="inline-flex items-center gap-2">
                         <span>{r.nota_ponderada.toFixed(2)}</span>
+                        {missingPesos ? (
+                          <span
+                            className="rounded bg-amber-50 px-1.5 py-0.5 text-[11px] font-medium text-amber-800"
+                            title="Este curso não informou pesos do ENEM na oferta. A nota exibida pode não representar a ponderação real do curso."
+                          >
+                            pesos n/d
+                          </span>
+                        ) : null}
                         <span className="relative inline-flex items-center">
                           <span
                             className="group inline-flex h-5 w-5 cursor-help select-none items-center justify-center rounded-full border border-zinc-300 bg-white text-[11px] font-semibold leading-none text-zinc-700"
@@ -593,6 +713,8 @@ export default function Home() {
                           </span>
                         </span>
                       </span>
+                        );
+                      })()
                     )}
                   </td>
                 </tr>

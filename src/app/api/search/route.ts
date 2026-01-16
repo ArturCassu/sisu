@@ -14,6 +14,36 @@ import {
 
 export const runtime = "nodejs";
 
+type CacheEntry<T> = { value: T; expiresAt: number };
+
+const TTL_MS = 10 * 60 * 1000; // 10 minutes
+
+// Module-level caches (best-effort; reset on deploy/restart).
+let institutionsByUfCache: CacheEntry<Awaited<ReturnType<typeof fetchInstitutionsByUf>>> | null =
+  null;
+const offersByIesCache = new Map<string, CacheEntry<Awaited<ReturnType<typeof fetchOffersByInstitution>>>>();
+const modalidadesByOfertaCache = new Map<string, CacheEntry<Awaited<ReturnType<typeof fetchOfferModalidades>>>>();
+
+function now() {
+  return Date.now();
+}
+
+function isValid<T>(entry: CacheEntry<T> | null | undefined): entry is CacheEntry<T> {
+  return !!entry && entry.expiresAt > now();
+}
+
+async function withCache<T>(
+  get: () => CacheEntry<T> | null | undefined,
+  set: (entry: CacheEntry<T>) => void,
+  fetcher: () => Promise<T>,
+): Promise<T> {
+  const existing = get();
+  if (isValid(existing)) return existing.value;
+  const value = await fetcher();
+  set({ value, expiresAt: now() + TTL_MS });
+  return value;
+}
+
 function badRequest(message: string) {
   return NextResponse.json({ error: message }, { status: 400 });
 }
@@ -85,14 +115,24 @@ export async function POST(req: Request) {
       : 200;
 
   // 1) Get institutions by UF, then expand co_ies list.
-  const byUf = await fetchInstitutionsByUf();
+  const byUf = await withCache(
+    () => institutionsByUfCache,
+    (entry) => {
+  institutionsByUfCache = entry;
+    },
+    () => fetchInstitutionsByUf(),
+  );
   const institutions = ufs.flatMap((uf) => byUf[uf] ?? []);
   const coIesList = institutions.map((i) => i.co_ies);
 
   // 2) Fetch offers per institution (bounded concurrency).
   const offersByIes = await pooledMap(coIesList, 4, async (coIes) => {
     try {
-      return await fetchOffersByInstitution(coIes);
+      return await withCache(
+        () => offersByIesCache.get(coIes),
+        (entry) => offersByIesCache.set(coIes, entry),
+        () => fetchOffersByInstitution(coIes),
+      );
     } catch {
       // Soft-fail: keep the search usable even if one IES fails.
       return [];
@@ -115,7 +155,11 @@ export async function POST(req: Request) {
 
     let vagasAmpla: number | null = null;
     try {
-      const modalidades = await fetchOfferModalidades(offer.co_oferta);
+      const modalidades = await withCache(
+        () => modalidadesByOfertaCache.get(offer.co_oferta),
+        (entry) => modalidadesByOfertaCache.set(offer.co_oferta, entry),
+        () => fetchOfferModalidades(offer.co_oferta),
+      );
       vagasAmpla = extractAmplaConcorrenciaVagas(modalidades);
     } catch {
       vagasAmpla = null;
