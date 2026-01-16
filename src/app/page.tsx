@@ -78,7 +78,6 @@ export default function Home() {
   const [error, setError] = useState<string | null>(null);
   const [rows, setRows] = useState<SearchResultRow[]>([]);
 
-  const keywordsText = useMemo(() => keywords.join(" | "), [keywords]);
 
   async function onSearch() {
     setLoading(true);
@@ -174,11 +173,11 @@ export default function Home() {
             <div className="mt-3 grid grid-cols-2 gap-3">
               {(
                 [
-                  ["CN", "cn"],
-                  ["CH", "ch"],
-                  ["L", "l"],
-                  ["M", "m"],
-                  ["R", "r"],
+                  ["Ciências da Natureza", "cn"],
+                  ["Ciências Humanas", "ch"],
+                  ["Linguagens", "l"],
+                  ["Matemática", "m"],
+                  ["Redação", "r"],
                 ] as const
               ).map(([label, key]) => (
                 <label
@@ -247,10 +246,6 @@ export default function Home() {
                   {k}
                 </button>
               ))}
-            </div>
-
-            <div className="mt-4 rounded-md bg-zinc-50 p-3 text-xs text-zinc-600">
-              <span className="font-medium text-zinc-700">Resumo:</span> {keywordsText}
             </div>
           </section>
 
