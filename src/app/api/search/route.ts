@@ -103,7 +103,7 @@ export async function POST(req: Request) {
   const enem = body.enem;
   if (!enem) return badRequest("You must provide enem scores");
   for (const k of ["cn", "ch", "l", "m", "r"] as const) {
-    const v = (enem as any)[k];
+  const v = enem[k];
     if (typeof v !== "number" || !Number.isFinite(v)) {
       return badRequest(`enem.${k} must be a number`);
     }

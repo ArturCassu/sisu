@@ -2,6 +2,7 @@
 
 import { useEffect, useMemo, useState } from "react";
 import type { EnemScores, SearchResultRow } from "@/lib/sisu";
+import AdSlot from "@/components/AdSlot";
 
 const UF_OPTIONS = [
   "AC",
@@ -69,15 +70,15 @@ const LS_ENEM_KEY = "sisu:enem";
 const LS_KEYWORDS_KEY = "sisu:keywords";
 const LS_KEYWORDS_EXCLUDE_KEY = "sisu:keywordsExclude";
 
-function isValidEnemScores(v: any): v is EnemScores {
+function isValidEnemScores(v: unknown): v is EnemScores {
+  if (!v || typeof v !== "object") return false;
+  const s = v as EnemScores;
   return (
-    v &&
-    typeof v === "object" &&
-    Number.isFinite(v.cn) &&
-    Number.isFinite(v.ch) &&
-    Number.isFinite(v.l) &&
-    Number.isFinite(v.m) &&
-    Number.isFinite(v.r)
+    Number.isFinite(s.cn) &&
+    Number.isFinite(s.ch) &&
+    Number.isFinite(s.l) &&
+    Number.isFinite(s.m) &&
+    Number.isFinite(s.r)
   );
 }
 
@@ -271,8 +272,9 @@ export default function Home() {
         return;
       }
       setRows(data.rows ?? []);
-    } catch (e: any) {
-      setError(e?.message ?? "Unexpected error");
+    } catch (e: unknown) {
+      const msg = e instanceof Error ? e.message : undefined;
+      setError(msg ?? "Unexpected error");
       setRows([]);
     } finally {
       setLoading(false);
@@ -313,6 +315,15 @@ export default function Home() {
             montamos uma tabela com vagas e nota ponderada pelos pesos do curso.
           </p>
         </header>
+
+        <AdSlot
+          className="mb-8 rounded-xl border border-zinc-200 bg-white p-4"
+          // Replace with your AdSense slot id.
+          slot={process.env.NEXT_PUBLIC_ADSENSE_TOP_SLOT ?? ""}
+          format="auto"
+          responsive
+          style={{ minHeight: 90 }}
+        />
 
         <div className="grid gap-6 lg:grid-cols-2">
           <section className="rounded-xl border border-zinc-200 bg-white p-5">
@@ -574,7 +585,12 @@ export default function Home() {
                   <span>Ordenar por</span>
                   <select
                     value={sortBy}
-                    onChange={(e) => setSortBy(e.target.value as any)}
+                    onChange={(e) => {
+                      const v = e.target.value;
+                      if (v === "nota" || v === "vagas" || v === "ampla") {
+                        setSortBy(v);
+                      }
+                    }}
                     className="w-full rounded-md border border-zinc-300 px-3 py-2 text-sm"
                   >
                     <option value="nota">Nota</option>
@@ -587,7 +603,12 @@ export default function Home() {
                   <span>Direção</span>
                   <select
                     value={sortDir}
-                    onChange={(e) => setSortDir(e.target.value as any)}
+                    onChange={(e) => {
+                      const v = e.target.value;
+                      if (v === "asc" || v === "desc") {
+                        setSortDir(v);
+                      }
+                    }}
                     className="w-full rounded-md border border-zinc-300 px-3 py-2 text-sm"
                   >
                     <option value="desc">Maior → Menor</option>

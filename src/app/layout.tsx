@@ -15,6 +15,9 @@ const geistMono = Geist_Mono({
 export const metadata: Metadata = {
   title: "Busca Faculdades Sisu",
   description: "Encontre as melhores faculdades para você",
+  other: {
+    "google-adsense-account": "ca-pub-2473296291210864",
+  },
   icons: {
   icon: "/edited-photo.png",
   },
