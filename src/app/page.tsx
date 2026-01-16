@@ -34,6 +34,8 @@ const UF_OPTIONS = [
 ];
 
 const DEFAULT_KEYWORDS = [
+  "CIENCIA E TECNOLOGIA",
+  "CIENCIAS E TECNOLOGIA",
   "COMPUT",
   "SISTEMAS DE INFORMACAO",
   "ANALISE E DESENVOLVIMENTO",
@@ -50,6 +52,7 @@ const DEFAULT_EXCLUDE = [
   "MARKETING",
   "LOGISTICA",
   "RECURSOS HUMANOS",
+  "DO MAR"
 ];
 
 function numOrZero(v: string): number {
@@ -77,6 +80,88 @@ export default function Home() {
   const [loading, setLoading] = useState(false);
   const [error, setError] = useState<string | null>(null);
   const [rows, setRows] = useState<SearchResultRow[]>([]);
+
+  const [filterCurso, setFilterCurso] = useState("");
+  const [filterInstituicao, setFilterInstituicao] = useState("");
+  const [filterCampus, setFilterCampus] = useState("");
+  const [filterMunicipio, setFilterMunicipio] = useState("");
+  const [filterUf, setFilterUf] = useState<"" | string>("");
+  const [filterTurnos, setFilterTurnos] = useState<string[]>([]);
+  const [onlyWithWeights, setOnlyWithWeights] = useState<boolean>(false);
+
+  const [sortBy, setSortBy] = useState<"nota" | "vagas" | "ampla">("nota");
+  const [sortDir, setSortDir] = useState<"desc" | "asc">("desc");
+
+  const filteredRows = useMemo(() => {
+    const curso = filterCurso.trim().toUpperCase();
+    const inst = filterInstituicao.trim().toUpperCase();
+    const campus = filterCampus.trim().toUpperCase();
+    const municipio = filterMunicipio.trim().toUpperCase();
+    const turnos = new Set(filterTurnos.map((t) => t.toUpperCase()));
+
+    const filtered = rows.filter((r) => {
+      if (filterUf && r.uf !== filterUf) return false;
+
+      if (curso && !r.curso.toUpperCase().includes(curso)) return false;
+      if (
+        inst &&
+        !`${r.sigla} ${r.instituicao}`.toUpperCase().includes(inst)
+      ) {
+        return false;
+      }
+      if (campus && !r.campus.toUpperCase().includes(campus)) return false;
+      if (municipio && !r.municipio.toUpperCase().includes(municipio)) return false;
+
+      if (turnos.size > 0 && !turnos.has(r.turno.toUpperCase())) return false;
+
+      if (onlyWithWeights) {
+        const sum = r.pesos.cn + r.pesos.ch + r.pesos.l + r.pesos.m + r.pesos.r;
+        if (!(sum > 0)) return false;
+      }
+
+      return true;
+    });
+
+    const dir = sortDir === "asc" ? 1 : -1;
+    const sorted = [...filtered].sort((a, b) => {
+      const av =
+        sortBy === "nota"
+          ? a.nota_ponderada
+          : sortBy === "vagas"
+            ? a.vagas_total
+            : a.vagas_ampla;
+      const bv =
+        sortBy === "nota"
+          ? b.nota_ponderada
+          : sortBy === "vagas"
+            ? b.vagas_total
+            : b.vagas_ampla;
+
+      // Nulls always last.
+      const aNull = av === null || av === undefined;
+      const bNull = bv === null || bv === undefined;
+      if (aNull && bNull) return 0;
+      if (aNull) return 1;
+      if (bNull) return -1;
+
+      if (av! < bv!) return -1 * dir;
+      if (av! > bv!) return 1 * dir;
+      return 0;
+    });
+
+    return sorted;
+  }, [
+    rows,
+    filterCurso,
+    filterInstituicao,
+    filterCampus,
+    filterMunicipio,
+    filterUf,
+    filterTurnos,
+    onlyWithWeights,
+    sortBy,
+    sortDir,
+  ]);
 
 
   async function onSearch() {
@@ -294,9 +379,143 @@ export default function Home() {
           </button>
           {error ? <p className="text-sm text-red-700">{error}</p> : null}
           <p className="ml-auto text-sm text-zinc-600">
-            Resultados: <span className="font-medium text-zinc-800">{rows.length}</span>
+            Resultados: <span className="font-medium text-zinc-800">{filteredRows.length}</span>
           </p>
         </div>
+
+        <section className="mt-6 rounded-xl border border-zinc-200 bg-white p-4">
+          <div className="flex flex-wrap items-end gap-3">
+            <label className="flex flex-col gap-1 text-sm text-zinc-700">
+              <span>Curso</span>
+              <input
+                value={filterCurso}
+                onChange={(e) => setFilterCurso(e.target.value)}
+                placeholder="ex: ciência da computação"
+                className="w-64 max-w-full rounded-md border border-zinc-300 px-3 py-2 text-sm"
+              />
+            </label>
+
+            <label className="flex flex-col gap-1 text-sm text-zinc-700">
+              <span>Instituição</span>
+              <input
+                value={filterInstituicao}
+                onChange={(e) => setFilterInstituicao(e.target.value)}
+                placeholder="ex: UFABC"
+                className="w-56 max-w-full rounded-md border border-zinc-300 px-3 py-2 text-sm"
+              />
+            </label>
+
+            <label className="flex flex-col gap-1 text-sm text-zinc-700">
+              <span>Campus</span>
+              <input
+                value={filterCampus}
+                onChange={(e) => setFilterCampus(e.target.value)}
+                placeholder="ex: santo andré"
+                className="w-56 max-w-full rounded-md border border-zinc-300 px-3 py-2 text-sm"
+              />
+            </label>
+
+            <label className="flex flex-col gap-1 text-sm text-zinc-700">
+              <span>Município</span>
+              <input
+                value={filterMunicipio}
+                onChange={(e) => setFilterMunicipio(e.target.value)}
+                placeholder="ex: são paulo"
+                className="w-48 max-w-full rounded-md border border-zinc-300 px-3 py-2 text-sm"
+              />
+            </label>
+
+            <label className="flex flex-col gap-1 text-sm text-zinc-700">
+              <span>UF</span>
+              <select
+                value={filterUf}
+                onChange={(e) => setFilterUf(e.target.value)}
+                className="rounded-md border border-zinc-300 px-3 py-2 text-sm"
+              >
+                <option value="">Todas</option>
+                {ufs.map((uf) => (
+                  <option key={uf} value={uf}>
+                    {uf}
+                  </option>
+                ))}
+              </select>
+            </label>
+
+            <div className="flex flex-col gap-1 text-sm text-zinc-700">
+              <span>Turno</span>
+              <div className="flex flex-wrap gap-3 rounded-md border border-zinc-300 bg-white px-3 py-2">
+                {["Matutino", "Vespertino", "Noturno", "Integral"].map((turno) => (
+                  <label key={turno} className="inline-flex select-none items-center gap-2">
+                    <input
+                      type="checkbox"
+                      checked={filterTurnos.includes(turno)}
+                      onChange={(e) =>
+                        setFilterTurnos((prev) =>
+                          e.target.checked
+                            ? [...prev, turno]
+                            : prev.filter((t) => t !== turno),
+                        )
+                      }
+                    />
+                    {turno}
+                  </label>
+                ))}
+              </div>
+            </div>
+
+            <label className="mb-1 inline-flex select-none items-center gap-2 text-sm text-zinc-700">
+              <input
+                type="checkbox"
+                checked={onlyWithWeights}
+                onChange={(e) => setOnlyWithWeights(e.target.checked)}
+              />
+              Só com pesos
+            </label>
+
+            <label className="flex flex-col gap-1 text-sm text-zinc-700">
+              <span>Ordenar por</span>
+              <select
+                value={sortBy}
+                onChange={(e) => setSortBy(e.target.value as any)}
+                className="rounded-md border border-zinc-300 px-3 py-2 text-sm"
+              >
+                <option value="nota">Nota</option>
+                <option value="vagas">Vagas</option>
+                <option value="ampla">Ampla</option>
+              </select>
+            </label>
+
+            <label className="flex flex-col gap-1 text-sm text-zinc-700">
+              <span>Direção</span>
+              <select
+                value={sortDir}
+                onChange={(e) => setSortDir(e.target.value as any)}
+                className="rounded-md border border-zinc-300 px-3 py-2 text-sm"
+              >
+                <option value="desc">Maior → menor</option>
+                <option value="asc">Menor → maior</option>
+              </select>
+            </label>
+
+            <button
+              type="button"
+              onClick={() => {
+                setFilterCurso("");
+                setFilterInstituicao("");
+                setFilterCampus("");
+                setFilterMunicipio("");
+                setFilterUf("");
+                setFilterTurnos([]);
+                setOnlyWithWeights(false);
+                setSortBy("nota");
+                setSortDir("desc");
+              }}
+              className="ml-auto rounded-md border border-zinc-300 bg-white px-3 py-2 text-sm text-zinc-800 hover:bg-zinc-50"
+            >
+              Limpar
+            </button>
+          </div>
+        </section>
 
         <section className="mt-6 overflow-x-auto rounded-xl border border-zinc-200 bg-white">
           <table className="min-w-full text-sm">
@@ -313,7 +532,7 @@ export default function Home() {
               </tr>
             </thead>
             <tbody>
-              {rows.map((r) => (
+              {filteredRows.map((r) => (
                 <tr key={r.co_oferta} className="border-t border-zinc-100">
                   <td className="px-4 py-3">
                     <div className="font-medium text-zinc-900">{r.curso}</div>
@@ -334,7 +553,47 @@ export default function Home() {
                     {r.vagas_ampla === null ? "—" : r.vagas_ampla}
                   </td>
                   <td className="px-4 py-3 font-medium">
-                    {r.nota_ponderada === null ? "—" : r.nota_ponderada.toFixed(2)}
+                    {r.nota_ponderada === null ? (
+                      "—"
+                    ) : (
+                      <span className="inline-flex items-center gap-2">
+                        <span>{r.nota_ponderada.toFixed(2)}</span>
+                        <span className="relative inline-flex items-center">
+                          <span
+                            className="group inline-flex h-5 w-5 cursor-help select-none items-center justify-center rounded-full border border-zinc-300 bg-white text-[11px] font-semibold leading-none text-zinc-700"
+                            aria-label="Ver pesos do curso"
+                            role="img"
+                          >
+                            i
+                            <span className="pointer-events-none absolute right-0 top-full z-20 mt-2 w-80 rounded-md border border-zinc-200 bg-white p-3 text-xs font-normal text-zinc-700 opacity-0 shadow-lg transition-opacity group-hover:opacity-100">
+                              <div className="font-medium text-zinc-900">
+                                Pesos do curso
+                              </div>
+                              <div className="mt-1 grid grid-cols-2 gap-x-4 gap-y-1">
+                                <div>
+                                  CN: <span className="font-medium">{r.pesos.cn}</span>
+                                </div>
+                                <div>
+                                  CH: <span className="font-medium">{r.pesos.ch}</span>
+                                </div>
+                                <div>
+                                  Linguagens: <span className="font-medium">{r.pesos.l}</span>
+                                </div>
+                                <div>
+                                  Matemática: <span className="font-medium">{r.pesos.m}</span>
+                                </div>
+                                <div>
+                                  Redação: <span className="font-medium">{r.pesos.r}</span>
+                                </div>
+                              </div>
+                              <div className="mt-2 text-zinc-600">
+                                Nota ponderada = Σ(nota×peso) / Σ(pesos)
+                              </div>
+                            </span>
+                          </span>
+                        </span>
+                      </span>
+                    )}
                   </td>
                 </tr>
               ))}
@@ -345,6 +604,15 @@ export default function Home() {
                     className="px-4 py-10 text-center text-sm text-zinc-500"
                   >
                     Nenhum resultado ainda. Selecione filtros e clique em “Buscar”.
+                  </td>
+                </tr>
+              ) : filteredRows.length === 0 ? (
+                <tr>
+                  <td
+                    colSpan={8}
+                    className="px-4 py-10 text-center text-sm text-zinc-500"
+                  >
+                    Nenhum resultado com os filtros atuais da tabela.
                   </td>
                 </tr>
               ) : null}
