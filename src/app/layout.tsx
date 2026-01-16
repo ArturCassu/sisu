@@ -27,6 +27,9 @@ export default function RootLayout({
 }>) {
   return (
     <html lang="en">
+      <head> 
+        <meta name="google-adsense-account" content="ca-pub-2473296291210864">
+      </head>
       <body
         className={`${geistSans.variable} ${geistMono.variable} antialiased`}
       >
