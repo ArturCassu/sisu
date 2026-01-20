@@ -406,9 +406,9 @@ export default function Home() {
             <div className="mt-3 grid grid-cols-2 gap-3">
               {(
                 [
-                  ["Ciências da Natureza", "cn"],
-                  ["Ciências Humanas", "ch"],
                   ["Linguagens", "l"],
+                  ["Ciências Humanas", "ch"],
+                  ["Ciências da Natureza", "cn"],
                   ["Matemática", "m"],
                   ["Redação", "r"],
                 ] as const
