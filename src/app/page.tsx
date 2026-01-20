@@ -95,6 +95,8 @@ function parseStringArray(raw: string | null): string[] | null {
 }
 
 export default function Home() {
+  const enableFeedback = process.env.NEXT_PUBLIC_ENABLE_FEEDBACK === "true";
+
   const [ufs, setUfs] = useState<string[]>(["SP"]);
   const [keywords, setKeywords] = useState<string[]>(DEFAULT_KEYWORDS);
   const [keywordsExclude, setKeywordsExclude] = useState<string[]>(DEFAULT_EXCLUDE);
@@ -178,8 +180,10 @@ export default function Home() {
   const [filterMunicipio, setFilterMunicipio] = useState("");
   const [filterUf, setFilterUf] = useState<"" | string>("");
   const [filterTurnos, setFilterTurnos] = useState<string[]>([]);
+  const [filterGraus, setFilterGraus] = useState<string[]>([]);
+  const [filterOnlyApproved, setFilterOnlyApproved] = useState(false);
 
-  const [sortBy, setSortBy] = useState<"nota" | "vagas" | "ampla">("nota");
+  const [sortBy, setSortBy] = useState<"nota" | "vagas" | "ampla" | "corte">("nota");
   const [sortDir, setSortDir] = useState<"desc" | "asc">("desc");
 
   const filteredRows = useMemo(() => {
@@ -188,8 +192,17 @@ export default function Home() {
     const campus = filterCampus.trim().toUpperCase();
     const municipio = filterMunicipio.trim().toUpperCase();
     const turnos = new Set(filterTurnos.map((t) => t.toUpperCase()));
+  const graus = new Set(filterGraus.map((g) => g.toUpperCase()));
 
     const filtered = rows.filter((r) => {
+      if (filterOnlyApproved) {
+        // Approved means user's weighted score >= wide-open cutoff.
+        // If we don't have either value, we can't decide -> exclude.
+        if (r.nota_ponderada === null) return false;
+        if (r.nota_corte_ampla === null) return false;
+        if (r.nota_ponderada < r.nota_corte_ampla) return false;
+      }
+
       if (filterUf && r.uf !== filterUf) return false;
 
       if (curso && !r.curso.toUpperCase().includes(curso)) return false;
@@ -204,6 +217,8 @@ export default function Home() {
 
       if (turnos.size > 0 && !turnos.has(r.turno.toUpperCase())) return false;
 
+  if (graus.size > 0 && !graus.has(r.grau.toUpperCase())) return false;
+
       return true;
     });
 
@@ -214,13 +229,17 @@ export default function Home() {
           ? a.nota_ponderada
           : sortBy === "vagas"
             ? a.vagas_total
-            : a.vagas_ampla;
+            : sortBy === "ampla"
+              ? a.vagas_ampla
+              : a.nota_corte_ampla;
       const bv =
         sortBy === "nota"
           ? b.nota_ponderada
           : sortBy === "vagas"
             ? b.vagas_total
-            : b.vagas_ampla;
+            : sortBy === "ampla"
+              ? b.vagas_ampla
+              : b.nota_corte_ampla;
 
       // Nulls always last.
       const aNull = av === null || av === undefined;
@@ -237,12 +256,14 @@ export default function Home() {
     return sorted;
   }, [
     rows,
+  filterOnlyApproved,
     filterCurso,
     filterInstituicao,
     filterCampus,
     filterMunicipio,
     filterUf,
     filterTurnos,
+  filterGraus,
     sortBy,
     sortDir,
   ]);
@@ -305,25 +326,56 @@ export default function Home() {
     <div className="min-h-screen bg-zinc-50 text-zinc-900">
       <div className="mx-auto max-w-6xl px-4 py-10">
         <header className="mb-8">
-          <h1 className="text-3xl font-semibold tracking-tight">
-            <span className="block sm:hidden">SISU</span>
-            <span className="block sm:hidden">Busca + Nota ponderada</span>
-            <span className="hidden sm:inline">SISU Busca + Nota ponderada</span>
-          </h1>
-          <p className="mt-2 text-sm text-zinc-600">
-            Selecione estados, palavras-chave e suas notas do ENEM. Ao buscar,
-            montamos uma tabela com vagas e nota ponderada pelos pesos do curso.
-          </p>
+          <div className="flex flex-col gap-4 sm:flex-row sm:items-start sm:justify-between">
+            <div>
+              <h1 className="text-3xl font-semibold tracking-tight">
+                <span className="block sm:hidden">SISU</span>
+                <span className="block sm:hidden">Busca + Nota ponderada</span>
+                <span className="hidden sm:inline">
+                  SISU Busca + Nota ponderada
+                </span>
+              </h1>
+              <p className="mt-2 text-sm text-zinc-600">
+                Selecione estados, palavras-chave e suas notas do ENEM. Ao buscar,
+                montamos uma tabela com vagas e nota ponderada pelos pesos do curso.
+              </p>
+            </div>
+
+            <div className="shrink-0 self-center sm:self-center flex w-full max-w-[260px] flex-col gap-2">
+              {enableFeedback ? (
+                <a
+                  href="https://www.buymeacoffee.com/arturcdjo"
+                  target="_blank"
+                  rel="noreferrer"
+                >
+                <img
+                  className="h-[48px] w-auto"
+                  alt="Suporte o criador"
+                  src="https://img.buymeacoffee.com/button-api/?text=Suporte%20o%20criador!%20%20:)&emoji=&slug=arturcdjo&button_colour=FFDD00&font_colour=000000&font_family=Lato&outline_colour=000000&coffee_colour=ffffff"
+                  />
+              </a>
+              ) : null}
+
+              {enableFeedback ? (
+                <a
+                  href="mailto:artur.cdj@gmail.com?subject=SISU%20-%20Sugest%C3%A3o"
+                  className="inline-flex h-[48px] w-full items-center gap-2 rounded-xl bg-[#2563EB] px-4 text-[15px] font-bold text-white shadow-sm transition hover:brightness-95"
+                >
+                  <span>✉️ Envie uma sugestão</span>
+                </a>
+              ) : null}
+            </div>
+          </div>
         </header>
 
-        <AdSlot
+        {/* <AdSlot
           className="mb-8 rounded-xl border border-zinc-200 bg-white p-4"
           // Replace with your AdSense slot id.
           slot={process.env.NEXT_PUBLIC_ADSENSE_TOP_SLOT ?? ""}
           format="auto"
           responsive
           style={{ minHeight: 90 }}
-        />
+        /> */}
 
         <div className="grid gap-6 lg:grid-cols-2">
           <section className="rounded-xl border border-zinc-200 bg-white p-5">
@@ -580,6 +632,28 @@ export default function Home() {
                 </div>
               </div>
 
+              <div className="flex flex-col gap-1 text-sm text-zinc-700 lg:col-span-5">
+                <span>Grau</span>
+                <div className="grid grid-cols-2 gap-x-4 gap-y-2 rounded-md border border-zinc-300 bg-white px-3 py-2">
+                  {["Bacharelado", "Tecnológico"].map((grau) => (
+                    <label key={grau} className="inline-flex select-none items-center gap-2">
+                      <input
+                        type="checkbox"
+                        checked={filterGraus.includes(grau)}
+                        onChange={(e) =>
+                          setFilterGraus((prev) =>
+                            e.target.checked
+                              ? [...prev, grau]
+                              : prev.filter((g) => g !== grau),
+                          )
+                        }
+                      />
+                      {grau}
+                    </label>
+                  ))}
+                </div>
+              </div>
+
               <div className="grid grid-cols-1 gap-3 sm:grid-cols-2 lg:col-span-4">
                 <label className="flex flex-col gap-1 text-sm text-zinc-700">
                   <span>Ordenar por</span>
@@ -587,13 +661,14 @@ export default function Home() {
                     value={sortBy}
                     onChange={(e) => {
                       const v = e.target.value;
-                      if (v === "nota" || v === "vagas" || v === "ampla") {
+                      if (v === "nota" || v === "vagas" || v === "ampla" || v === "corte") {
                         setSortBy(v);
                       }
                     }}
                     className="w-full rounded-md border border-zinc-300 px-3 py-2 text-sm"
                   >
                     <option value="nota">Nota</option>
+                    <option value="corte">Nota de corte</option>
                     <option value="vagas">Vagas</option>
                     <option value="ampla">Ampla</option>
                   </select>
@@ -617,7 +692,19 @@ export default function Home() {
                 </label>
               </div>
 
-              <div className="flex lg:col-span-1 lg:justify-end">
+              <div className="flex flex-col gap-1 text-sm text-zinc-700 lg:col-span-3">
+                <span>Resultado</span>
+                <label className="inline-flex h-[42px] w-full select-none items-center gap-2 rounded-md border border-zinc-300 bg-white px-3 py-2">
+                  <input
+                    type="checkbox"
+                    checked={filterOnlyApproved}
+                    onChange={(e) => setFilterOnlyApproved(e.target.checked)}
+                  />
+                  Somente aprovados
+                </label>
+              </div>
+
+              <div className="flex self-end lg:col-span-1 lg:justify-end">
                 <button
                   type="button"
                   onClick={() => {
@@ -627,6 +714,8 @@ export default function Home() {
                     setFilterMunicipio("");
                     setFilterUf("");
                     setFilterTurnos([]);
+                    setFilterGraus([]);
+                    setFilterOnlyApproved(false);
                     setSortBy("nota");
                     setSortDir("desc");
                   }}
@@ -651,6 +740,7 @@ export default function Home() {
                 <th className="px-4 py-3">Turno</th>
                 <th className="px-4 py-3">Vagas</th>
                 <th className="px-4 py-3">Ampla</th>
+                <th className="px-4 py-3">Corte (AC)</th>
                 <th className="px-4 py-3">Nota</th>
               </tr>
             </thead>
@@ -674,6 +764,32 @@ export default function Home() {
                   <td className="px-4 py-3">{r.vagas_total}</td>
                   <td className="px-4 py-3">
                     {r.vagas_ampla === null ? "—" : r.vagas_ampla}
+                  </td>
+                  <td className="px-4 py-3">
+                    {r.nota_corte_ampla === null ? (
+                      "—"
+                    ) : (
+                      <span className="inline-flex items-center gap-2">
+                        <span className="font-medium">
+                          {r.nota_corte_ampla.toFixed(2)}
+                        </span>
+                        {r.nota_ponderada === null ? null : r.nota_ponderada >= r.nota_corte_ampla ? (
+                          <span
+                            className="font-semibold text-emerald-700"
+                            title="Sua nota ponderada está acima da nota de corte"
+                          >
+                            ↑
+                          </span>
+                        ) : (
+                          <span
+                            className="font-semibold text-red-700"
+                            title="Sua nota ponderada está abaixo da nota de corte"
+                          >
+                            ↓
+                          </span>
+                        )}
+                      </span>
+                    )}
                   </td>
                   <td className="px-4 py-3 font-medium">
                     {r.nota_ponderada === null ? (
@@ -743,7 +859,7 @@ export default function Home() {
               {rows.length === 0 ? (
                 <tr>
                   <td
-                    colSpan={8}
+                    colSpan={9}
                     className="px-4 py-10 text-center text-sm text-zinc-500"
                   >
                     Nenhum resultado ainda. Selecione filtros e clique em “Buscar”.
@@ -752,7 +868,7 @@ export default function Home() {
               ) : filteredRows.length === 0 ? (
                 <tr>
                   <td
-                    colSpan={8}
+                    colSpan={9}
                     className="px-4 py-10 text-center text-sm text-zinc-500"
                   >
                     Nenhum resultado com os filtros atuais da tabela.

@@ -50,6 +50,8 @@ export type SisuModalidade = {
   titulo_modalidade?: string;
   qt_vagas?: number | string;
   qt_vagas_concorrencia?: number | string;
+  nu_nota_corte?: number | string | null;
+  dt_nota_corte?: string | null;
 };
 
 export type SisuModalidadesResponse = {
@@ -81,6 +83,8 @@ export type SearchResultRow = {
   turno: string;
   vagas_total: number;
   vagas_ampla: number | null;
+  nota_corte_ampla: number | null;
+  dt_nota_corte_ampla: string | null;
   pesos: {
     cn: number;
     ch: number;
@@ -246,4 +250,25 @@ export function extractAmplaConcorrenciaVagas(
   const q1 = parseNum(ampla.qt_vagas_concorrencia);
   const q2 = parseNum(ampla.qt_vagas);
   return q1 ?? q2;
+}
+
+export function extractAmplaConcorrenciaNotaCorte(
+  modalidadesResponse: SisuModalidadesResponse,
+): { notaCorte: number | null; dt: string | null } {
+  const list =
+    modalidadesResponse.modalidades ??
+    modalidadesResponse.ofertaModalidade?.modalidades ??
+    [];
+
+  const ampla = list.find((m) => {
+    const name = normalizeText(m.no_concorrencia ?? m.titulo_modalidade ?? "");
+    return name.includes("AMPLA");
+  });
+
+  if (!ampla) return { notaCorte: null, dt: null };
+
+  return {
+    notaCorte: parseNum(ampla.nu_nota_corte),
+    dt: ampla.dt_nota_corte ? String(ampla.dt_nota_corte) : null,
+  };
 }

@@ -2,6 +2,7 @@ import { NextResponse } from "next/server";
 import {
   computeVagasTotal,
   computeWeightedScore,
+  extractAmplaConcorrenciaNotaCorte,
   extractAmplaConcorrenciaVagas,
   fetchInstitutionsByUf,
   fetchOfferModalidades,
@@ -154,6 +155,8 @@ export async function POST(req: Request) {
     const vagasTotal = computeVagasTotal(offer);
 
     let vagasAmpla: number | null = null;
+    let notaCorteAmpla: number | null = null;
+    let dtNotaCorteAmpla: string | null = null;
     try {
       const modalidades = await withCache(
         () => modalidadesByOfertaCache.get(offer.co_oferta),
@@ -161,8 +164,13 @@ export async function POST(req: Request) {
         () => fetchOfferModalidades(offer.co_oferta),
       );
       vagasAmpla = extractAmplaConcorrenciaVagas(modalidades);
+      const nc = extractAmplaConcorrenciaNotaCorte(modalidades);
+      notaCorteAmpla = nc.notaCorte;
+      dtNotaCorteAmpla = nc.dt;
     } catch {
       vagasAmpla = null;
+      notaCorteAmpla = null;
+      dtNotaCorteAmpla = null;
     }
 
     return {
@@ -177,6 +185,8 @@ export async function POST(req: Request) {
       turno: offer.no_turno,
       vagas_total: vagasTotal,
       vagas_ampla: vagasAmpla,
+  nota_corte_ampla: notaCorteAmpla,
+  dt_nota_corte_ampla: dtNotaCorteAmpla,
       pesos,
       nota_ponderada: nota,
     };
