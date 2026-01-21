@@ -183,7 +183,9 @@ export default function Home() {
   const [filterGraus, setFilterGraus] = useState<string[]>([]);
   const [filterOnlyApproved, setFilterOnlyApproved] = useState(false);
 
-  const [sortBy, setSortBy] = useState<"nota" | "vagas" | "ampla" | "corte">("nota");
+  const [sortBy, setSortBy] = useState<
+    "nota" | "vagas" | "ampla" | "corte" | "diff"
+  >("nota");
   const [sortDir, setSortDir] = useState<"desc" | "asc">("desc");
 
   const filteredRows = useMemo(() => {
@@ -224,6 +226,15 @@ export default function Home() {
 
     const dir = sortDir === "asc" ? 1 : -1;
     const sorted = [...filtered].sort((a, b) => {
+      const aDiff =
+        a.nota_ponderada === null || a.nota_corte_ampla === null
+          ? null
+          : a.nota_ponderada - a.nota_corte_ampla;
+      const bDiff =
+        b.nota_ponderada === null || b.nota_corte_ampla === null
+          ? null
+          : b.nota_ponderada - b.nota_corte_ampla;
+
       const av =
         sortBy === "nota"
           ? a.nota_ponderada
@@ -231,7 +242,9 @@ export default function Home() {
             ? a.vagas_total
             : sortBy === "ampla"
               ? a.vagas_ampla
-              : a.nota_corte_ampla;
+              : sortBy === "corte"
+                ? a.nota_corte_ampla
+                : aDiff;
       const bv =
         sortBy === "nota"
           ? b.nota_ponderada
@@ -239,7 +252,9 @@ export default function Home() {
             ? b.vagas_total
             : sortBy === "ampla"
               ? b.vagas_ampla
-              : b.nota_corte_ampla;
+              : sortBy === "corte"
+                ? b.nota_corte_ampla
+                : bDiff;
 
       // Nulls always last.
       const aNull = av === null || av === undefined;
@@ -661,13 +676,20 @@ export default function Home() {
                     value={sortBy}
                     onChange={(e) => {
                       const v = e.target.value;
-                      if (v === "nota" || v === "vagas" || v === "ampla" || v === "corte") {
+                      if (
+                        v === "nota" ||
+                        v === "vagas" ||
+                        v === "ampla" ||
+                        v === "corte" ||
+                        v === "diff"
+                      ) {
                         setSortBy(v);
                       }
                     }}
                     className="w-full rounded-md border border-zinc-300 px-3 py-2 text-sm"
                   >
                     <option value="nota">Nota</option>
+                    <option value="diff">Diferença (Nota - Corte)</option>
                     <option value="corte">Nota de corte</option>
                     <option value="vagas">Vagas</option>
                     <option value="ampla">Ampla</option>
